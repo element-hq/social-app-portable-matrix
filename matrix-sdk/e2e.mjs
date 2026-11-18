@@ -1,7 +1,11 @@
 /*
- * The one check of the Encrypted tab: alice and bob, each signed in to the
+ * The one check of the Encrypted tab: two accounts, each signed in to the
  * web app in their own browser context, exchange messages, and what their
  * PDS holds of it is not the plaintext.
+ *
+ * The accounts are new every run. A device here brings its own cross-signing
+ * identity and the newest one published wins, so a run against alice.test
+ * would take her identity away from whoever is signed in as her by hand.
  *
  * Needs the mock network (`pnpm e2e:mock-server`, then
  * `curl -X POST 'localhost:1986/?users&follows&posts'`), the built core
@@ -23,7 +27,26 @@ const SHOTS = process.env.SHOTS
 
 const browser = await chromium.launch({headless: !process.env.HEADED})
 
-async function signIn(name) {
+const xrpc = async (nsid, init, query = '') =>
+  (await fetch(`${PDS}/xrpc/${nsid}${query}`, init)).json()
+
+/** A new account `<name><random>.test`. */
+async function account(name) {
+  const handle = `${name}${Math.random().toString(36).slice(2, 8)}.test`
+  const created = await xrpc('com.atproto.server.createAccount', {
+    method: 'POST',
+    headers: {'content-type': 'application/json'},
+    body: JSON.stringify({
+      handle,
+      email: `${handle}@test.com`,
+      password: 'hunter2',
+    }),
+  })
+  assert(created.did, `created ${handle}: ${JSON.stringify(created)}`)
+  return {handle, ...created}
+}
+
+async function signIn(name, handle) {
   const context = await browser.newContext({
     viewport: {width: 1300, height: 900},
   })
@@ -38,7 +61,7 @@ async function signIn(name) {
   await page.getByTestId('manualSelectBtn').click()
   await page.getByTestId('customServerTextInput').fill(PDS)
   await page.getByTestId('doneBtn').click()
-  await page.getByTestId('loginUsernameInput').fill(`${name}.test`)
+  await page.getByTestId('loginUsernameInput').fill(handle)
   await page.getByTestId('loginPasswordInput').fill('hunter2')
   await page.getByTestId('loginNextButton').click()
   await page.getByRole('link', {name: /Encrypted/}).click({timeout: 60_000})
@@ -65,20 +88,24 @@ const sees = (page, text) =>
 
 const pages = {}
 try {
-  const [alice, bob] = await Promise.all([signIn('alice'), signIn('bob')])
+  const [a, b] = await Promise.all([account('alice'), account('bob')])
+  const [alice, bob] = await Promise.all([
+    signIn('alice', a.handle),
+    signIn('bob', b.handle),
+  ])
   Object.assign(pages, {alice, bob})
 
-  await alice.getByTestId('encryptedHandleInput').fill('bob.test')
+  await alice.getByTestId('encryptedHandleInput').fill(b.handle)
   await alice.getByTestId('encryptedStartBtn').click()
   await alice.getByTestId('encryptedMessageInput').waitFor({timeout: 60_000})
-  await alice.getByTestId('encryptedPeer').getByText('Bob').waitFor()
+  await alice.getByTestId('encryptedPeer').getByText(b.handle).waitFor()
   await say(alice, 'hi bob, this is secret')
   // Her own message shows without leaving the conversation.
   await sees(alice, 'hi bob, this is secret')
 
   await bob.getByTestId('encryptedRoom').first().click({timeout: 60_000})
   await sees(bob, 'hi bob, this is secret')
-  await bob.getByTestId('encryptedPeer').getByText('Alice').waitFor()
+  await bob.getByTestId('encryptedPeer').getByText(a.handle).waitFor()
   await say(bob, 'hi alice, so is this')
   await sees(bob, 'hi alice, so is this')
   await sees(alice, 'hi alice, so is this')
@@ -96,15 +123,6 @@ try {
   }
 
   // What alice's PDS holds of her side: letters in bob's inbox space.
-  const xrpc = async (nsid, init, query = '') =>
-    (await fetch(`${PDS}/xrpc/${nsid}${query}`, init)).json()
-  const login = name =>
-    xrpc('com.atproto.server.createSession', {
-      method: 'POST',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify({identifier: `${name}.test`, password: 'hunter2'}),
-    })
-  const [a, b] = await Promise.all([login('alice'), login('bob')])
   const space = `at://${b.did}/space/io.element.portable.inbox/self`
   const stored = await xrpc(
     'com.atproto.space.listRecords',
