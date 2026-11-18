@@ -80,6 +80,7 @@ import {
   HomeOpen_Filled_Corner0_Rounded as HomeFilledIcon,
   HomeOpen_Stroke2_Corner0_Rounded as HomeIcon,
 } from '#/components/icons/Home'
+import {Lock_Stroke2_Corner0_Rounded as LockIcon} from '#/components/icons/Lock'
 import {
   MagnifyingGlass_Filled_Stroke2_Corner0_Rounded as MagnifyingGlassFilledIcon,
   MagnifyingGlass_Stroke2_Corner0_Rounded as MagnifyingGlassIcon,
@@ -768,6 +769,14 @@ export function DesktopLeftNav({
             }
             hasNew={!aa.flags.chatDisabled && numUnreadMessages.hasNew}
             icons={{inactive: MessageIcon, active: MessageFilledIcon}}
+          />
+          <NavItem
+            label={l`Encrypted`}
+            href="/encrypted"
+            navItem="encrypted"
+            minimal={leftNavMinimal}
+            beta
+            icons={{inactive: LockIcon, active: LockIcon}}
           />
           {isAtmosphereEnabled && (
             <NavItem

@@ -143,3 +143,6 @@ docs/superpowers/
 .pnpm-store/
 
 .argent
+
+# The encrypted chat core (matrix-sdk/build.sh)
+public/matrix-sdk/

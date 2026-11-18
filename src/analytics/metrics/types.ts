@@ -184,6 +184,7 @@ export type Events = {
       | 'search'
       | 'atmosphere'
       | 'chat'
+      | 'encrypted'
       | 'notifications'
       | 'profile'
       | 'feeds'

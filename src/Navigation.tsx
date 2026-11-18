@@ -91,6 +91,7 @@ import {BookmarksScreen} from '#/screens/Bookmarks'
 import {CustomFeedScreen} from '#/screens/CustomFeed'
 import {CustomFeedLikedByScreen} from '#/screens/CustomFeed/CustomFeedLikedBy'
 import {SharedPreferencesTesterScreen} from '#/screens/E2E/SharedPreferencesTesterScreen'
+import {EncryptedScreen} from '#/screens/Encrypted'
 import {FindContactsFlowScreen} from '#/screens/FindContactsFlowScreen'
 import HashtagScreen from '#/screens/Hashtag'
 import {LogScreen} from '#/screens/Log'
@@ -589,6 +590,11 @@ function commonScreens(Stack: typeof Flat, unreadCountLabel?: string) {
         name="LegacyNotificationSettings"
         getComponent={() => LegacyNotificationSettingsScreen}
         options={{title: title(msg`Notification settings`), requireAuth: true}}
+      />
+      <Stack.Screen
+        name="Encrypted"
+        getComponent={() => EncryptedScreen}
+        options={{title: title(msg`Encrypted`), requireAuth: true}}
       />
       <Stack.Screen
         name="Feeds"
