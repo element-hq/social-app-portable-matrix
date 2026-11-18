@@ -13,6 +13,11 @@ export type Options = {
    * users (and whoever else it bridges), named by their Matrix ID.
    */
   bridge?: string
+  /**
+   * The URL of a notify relay (a portable-matrix bridge runs one): with one,
+   * the PDS pushes new messages; without, the inbox is polled every second.
+   */
+  notify?: string
 }
 
 export type RoomInfo = {

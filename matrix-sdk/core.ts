@@ -193,7 +193,14 @@ async function begin(options: Options): Promise<Chat> {
     oidcData: undefined,
     slidingSyncVersion: SlidingSyncVersion.Native,
   })
-  await client.atprotoConnect(pds, plc, did, options.accessJwt, options.bridge)
+  await client.atprotoConnect(
+    pds,
+    plc,
+    did,
+    options.accessJwt,
+    options.bridge,
+    options.notify,
+  )
   // No homeserver, so no arbiter: forks resolve by epoch id.
   client.photonSetArbiterRooms(false)
   // Built for what it sets up (the event cache); never started, as there is

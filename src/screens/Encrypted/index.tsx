@@ -27,6 +27,11 @@ const PLC = process.env.EXPO_PUBLIC_PLC_URL || 'https://plc.directory'
  */
 const BRIDGE = process.env.EXPO_PUBLIC_MATRIX_BRIDGE_DID || undefined
 
+/**
+ * A notify relay, for push rather than polling.
+ */
+const NOTIFY = process.env.EXPO_PUBLIC_MATRIX_NOTIFY_URL || undefined
+
 type Status = 'starting' | 'ready' | 'unsupported' | {error: string}
 
 /**
@@ -59,6 +64,7 @@ function useChat() {
           did,
           accessJwt: token.current!,
           bridge: BRIDGE,
+          notify: NOTIFY,
         })
         if (stale) return
         setChat(started)
