@@ -119,6 +119,37 @@ export function start(options: Options): Promise<Chat> {
   return chat
 }
 
+/**
+ * Unpublish the account's other devices. Each device has its own identity
+ * and only the newest is usable, but a peer who finds a dead one published
+ * will invite that identity, which nobody can answer as any more.
+ *
+ * ponytail: one live device per account. Sharing the identity between
+ * devices (secret storage) is what lifts this.
+ */
+async function retireOtherDevices(
+  {pds, did, accessJwt}: Options,
+  mine: string,
+) {
+  const listed = (await (
+    await fetch(
+      `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${DEVICE}&limit=100`,
+    )
+  ).json()) as {records?: {uri: string}[]}
+  for (const {uri} of listed.records ?? []) {
+    const rkey = uri.split('/').pop()
+    if (rkey === mine) continue
+    await fetch(`${pds}/xrpc/com.atproto.repo.deleteRecord`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${accessJwt}`,
+      },
+      body: JSON.stringify({repo: did, collection: DEVICE, rkey}),
+    })
+  }
+}
+
 async function begin(options: Options): Promise<Chat> {
   initialised ??= uniffiInitAsync().then(() => {
     initPlatform(
@@ -157,6 +188,7 @@ async function begin(options: Options): Promise<Chat> {
     oidcData: undefined,
     slidingSyncVersion: SlidingSyncVersion.Native,
   })
+  await retireOtherDevices(options, deviceIdFor(did))
   await client.atprotoConnect(pds, plc, did, options.accessJwt)
   await client.photonEnable(true)
   // No homeserver, so no arbiter: forks resolve by epoch id.
