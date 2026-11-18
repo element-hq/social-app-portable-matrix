@@ -3,9 +3,8 @@
  * web app in their own browser context, exchange messages, and what their
  * PDS holds of it is not the plaintext.
  *
- * The accounts are new every run. A device here brings its own cross-signing
- * identity and the newest one published wins, so a run against alice.test
- * would take her identity away from whoever is signed in as her by hand.
+ * The accounts are new every run: one that already has a device would ask
+ * for its recovery key.
  *
  * Needs the mock network (`pnpm e2e:mock-server`, then
  * `curl -X POST 'localhost:1986/?users&follows&posts'`), the built core
@@ -46,7 +45,11 @@ async function account(name) {
   return {handle, ...created}
 }
 
-async function signIn(name, handle) {
+/**
+ * Sign in on a new device, as far as the Encrypted screen showing `shown`
+ * (the chat list, unless the account already has a device).
+ */
+async function signIn(name, handle, shown = 'encryptedHandleInput') {
   const context = await browser.newContext({
     viewport: {width: 1300, height: 900},
   })
@@ -66,12 +69,12 @@ async function signIn(name, handle) {
   await page.getByTestId('loginNextButton').click()
   await page.getByRole('link', {name: /Encrypted/}).click({timeout: 60_000})
   // The core is up (keys published, inbox space made) once the list shows.
-  await page.getByTestId('encryptedHandleInput').waitFor({timeout: 90_000})
+  await page.getByTestId(shown).waitFor({timeout: 90_000})
   // Leaving the screen and coming back must find the same client running,
   // not start a second one on the same device.
   await page.getByRole('link', {name: 'Home'}).first().click()
   await page.getByRole('link', {name: /Encrypted/}).click()
-  await page.getByTestId('encryptedHandleInput').waitFor()
+  await page.getByTestId(shown).waitFor()
   return page
 }
 
@@ -117,6 +120,24 @@ try {
   await sees(alice, 'hi alice, so is this')
   await say(alice, 'still here')
   await sees(bob, 'still here')
+  // Alice's second device: the same identity, given by the recovery key,
+  // so it is in her chat with bob without anyone inviting it.
+  await alice.getByRole('button', {name: 'Back to chats'}).click()
+  const key = await alice.getByTestId('encryptedRecoveryKey').innerText()
+  assert(key.length > 20, `a recovery key: ${key}`)
+  const phone = await signIn('phone', a.handle, 'encryptedRecoveryInput')
+  pages.phone = phone
+  await phone.getByTestId('encryptedRecoveryInput').fill(key)
+  await phone.getByTestId('encryptedUnlockBtn').click()
+  await phone.getByTestId('encryptedRoom').first().click({timeout: 90_000})
+  await phone.getByTestId('encryptedPeer').getByText(b.handle).waitFor()
+  await say(bob, 'to both of you')
+  await sees(phone, 'to both of you')
+  await say(phone, 'from my phone')
+  await sees(bob, 'from my phone')
+  await alice.getByTestId('encryptedRoom').first().click()
+  await sees(alice, 'from my phone')
+
   if (SHOTS) {
     await alice.screenshot({path: path.join(SHOTS, 'alice.png')})
     await bob.screenshot({path: path.join(SHOTS, 'bob.png')})

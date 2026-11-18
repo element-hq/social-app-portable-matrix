@@ -42,6 +42,19 @@ export type Chat = {
   chatWith(did: string): Promise<string>
   /** Whether `did` has a device we can encrypt to. */
   canChat(did: string): Promise<boolean>
+  /**
+   * Whether the account already has an identity, made on another device,
+   * that this device must be given before it can do anything.
+   */
+  locked(): boolean
+  /**
+   * Take on the account's identity with its recovery key. Without a key,
+   * start a new identity instead: the account's other devices, and the chats
+   * they are in, are left behind.
+   */
+  unlock(recoveryKey?: string): Promise<void>
+  /** What another device of this account needs to `unlock`. */
+  recoveryKey(): string | undefined
   /** The app refreshed its session. */
   setToken(accessJwt: string): void
 }

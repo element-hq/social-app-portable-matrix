@@ -134,6 +134,8 @@ export function EncryptedScreen({}: NativeStackScreenProps<
           <Text style={[a.p_xl]} testID="encryptedError">
             {status.error}
           </Text>
+        ) : chat && version >= 0 && chat.locked() ? (
+          <Unlock chat={chat} />
         ) : chat && roomId ? (
           <Conversation
             chat={chat}
@@ -146,6 +148,84 @@ export function EncryptedScreen({}: NativeStackScreenProps<
         ) : null}
       </Layout.Content>
     </Layout.Screen>
+  )
+}
+
+/**
+ * This account's encrypted chats belong to an identity made on another
+ * device: ask for the recovery key that hands it to this one.
+ */
+function Unlock({chat}: {chat: Chat}) {
+  const t = useTheme()
+  const {t: l} = useLingui()
+  const [key, setKey] = useState('')
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  const unlock = (recoveryKey?: string) => {
+    setBusy(true)
+    setError(undefined)
+    chat
+      .unlock(recoveryKey)
+      .catch(e => setError(String(e)))
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <View style={[a.p_lg, a.gap_lg]}>
+      <Text style={[a.text_md]}>
+        <Trans>
+          You already use encrypted chat on another device. Enter the recovery
+          key shown there to use it here too.
+        </Trans>
+      </Text>
+      <View style={[a.flex_row, a.gap_sm, a.align_center]}>
+        <View style={[a.flex_1]}>
+          <TextField.Root>
+            <TextField.Input
+              testID="encryptedRecoveryInput"
+              label={l`Recovery key`}
+              placeholder={l`Recovery key`}
+              value={key}
+              onChangeText={setKey}
+              onSubmitEditing={() => unlock(key)}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </TextField.Root>
+        </View>
+        <Button
+          testID="encryptedUnlockBtn"
+          label={l`Unlock encrypted chat`}
+          color="primary"
+          size="large"
+          disabled={busy || !key.trim()}
+          onPress={() => unlock(key)}>
+          <ButtonText>
+            <Trans>Unlock</Trans>
+          </ButtonText>
+        </Button>
+      </View>
+      {error && <Text style={[{color: t.palette.negative_500}]}>{error}</Text>}
+      <Text style={[t.atoms.text_contrast_medium]}>
+        <Trans>
+          Lost the key? You can start afresh, but your other devices and your
+          existing encrypted chats will be left behind.
+        </Trans>
+      </Text>
+      <Button
+        testID="encryptedResetBtn"
+        label={l`Start encrypted chat afresh`}
+        color="negative_subtle"
+        size="small"
+        style={[a.self_start]}
+        disabled={busy}
+        onPress={() => unlock()}>
+        <ButtonText>
+          <Trans>Start afresh</Trans>
+        </ButtonText>
+      </Button>
+    </View>
   )
 }
 
@@ -252,6 +332,19 @@ function ChatList({
           )}
         </Button>
       ))}
+      <View style={[a.gap_xs, a.pt_lg]}>
+        <Text style={[t.atoms.text_contrast_medium]}>
+          <Trans>
+            Recovery key, to use encrypted chat on your other devices:
+          </Trans>
+        </Text>
+        <Text
+          selectable
+          testID="encryptedRecoveryKey"
+          style={[t.atoms.text_contrast_medium]}>
+          {chat.recoveryKey()}
+        </Text>
+      </View>
     </View>
   )
 }

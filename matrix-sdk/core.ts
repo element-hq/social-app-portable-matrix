@@ -120,12 +120,9 @@ export function start(options: Options): Promise<Chat> {
 }
 
 /**
- * Unpublish the account's other devices. Each device has its own identity
- * and only the newest is usable, but a peer who finds a dead one published
- * will invite that identity, which nobody can answer as any more.
- *
- * ponytail: one live device per account. Sharing the identity between
- * devices (secret storage) is what lifts this.
+ * Unpublish the account's other devices, for when this one starts a new
+ * identity: a peer who finds a device of the old identity published would
+ * invite that identity, which this device cannot answer as.
  */
 async function retireOtherDevices(
   {pds, did, accessJwt}: Options,
@@ -188,9 +185,7 @@ async function begin(options: Options): Promise<Chat> {
     oidcData: undefined,
     slidingSyncVersion: SlidingSyncVersion.Native,
   })
-  await retireOtherDevices(options, deviceIdFor(did))
   await client.atprotoConnect(pds, plc, did, options.accessJwt)
-  await client.photonEnable(true)
   // No homeserver, so no arbiter: forks resolve by epoch id.
   client.photonSetArbiterRooms(false)
   // Built for what it sets up (the event cache); never started, as there is
@@ -200,15 +195,39 @@ async function begin(options: Options): Promise<Chat> {
 
   const resync = () =>
     client.photonResync().catch(e => console.warn('photon resync failed', e))
-  void resync()
-  setInterval(() => void resync(), 60_000)
+
+  /*
+   * The account's devices share one identity, which the first makes and the
+   * rest are given with the recovery key (Matrix secret storage, kept in a
+   * space of the account's own).
+   *
+   * ponytail: the key is kept in localStorage so it can be shown again; it
+   * guards nothing the unencrypted store beside it does not already hold.
+   */
+  const KEY = `pm-atproto-recovery:${did}`
+  let locked = await client.photonNeedsRecovery()
+  /** Set the identity up (a new one, unless this device has one) and go. */
+  async function enable() {
+    await client.photonEnable(true)
+    if (!localStorage.getItem(KEY)) {
+      localStorage.setItem(KEY, await client.photonCreateRecoveryKey())
+    }
+    locked = false
+    void resync()
+    setInterval(() => void resync(), 60_000)
+  }
+  if (!locked) await enable()
   // ponytail: rooms are polled; the room list service would push changes,
   // but it waits on a sync that never comes.
   setInterval(onChange, 1000)
 
   const timelines = new Map<
     string,
-    {timeline: TimelineInterface; items: TimelineItemInterface[]}
+    {
+      timeline: TimelineInterface
+      items: TimelineItemInterface[]
+      listening: unknown
+    }
   >()
 
   async function follow(roomId: string) {
@@ -219,9 +238,14 @@ async function begin(options: Options): Promise<Chat> {
     const entry = {
       timeline: await room.timeline(),
       items: [] as TimelineItemInterface[],
+      listening: undefined as unknown,
     }
     timelines.set(roomId, entry)
-    await entry.timeline.addListener({
+    /*
+     * Held on to for good: the listener is cancelled when its handle is
+     * garbage collected.
+     */
+    entry.listening = await entry.timeline.addListener({
       onUpdate: (diffs: TimelineDiff[]) => {
         apply(entry.items, diffs)
         onChange()
@@ -348,6 +372,22 @@ async function begin(options: Options): Promise<Chat> {
         return false
       }
     },
+
+    locked: () => locked,
+
+    async unlock(recoveryKey) {
+      if (recoveryKey) {
+        await client.photonRecover(recoveryKey.trim())
+        localStorage.setItem(KEY, recoveryKey.trim())
+      } else {
+        await retireOtherDevices(options, deviceIdFor(did))
+        localStorage.removeItem(KEY)
+      }
+      await enable()
+      onChange()
+    },
+
+    recoveryKey: () => localStorage.getItem(KEY) ?? undefined,
 
     setToken(accessJwt) {
       client.atprotoSetToken(accessJwt)
