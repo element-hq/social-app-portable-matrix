@@ -53,6 +53,10 @@ async function signIn(name, handle, shown = 'encryptedHandleInput') {
   const context = await browser.newContext({
     viewport: {width: 1300, height: 900},
   })
+  // The welcome modal would otherwise open over the sign-in form.
+  await context.addInitScript(() =>
+    localStorage.setItem('welcomeModalShown', 'true'),
+  )
   const page = await context.newPage()
   page.on('pageerror', e => console.log(`[${name}] pageerror ${e.message}`))
   page.on('console', m => {
@@ -111,7 +115,16 @@ try {
   await invite.click({timeout: 60_000})
   await sees(bob, 'hi bob, this is secret')
   await bob.getByTestId('encryptedPeer').getByText(a.handle).waitFor()
-  await say(bob, 'hi alice, so is this')
+  // Alice sees bob typing, by name, until he sends.
+  await bob.getByTestId('encryptedMessageInput').fill('hi alice')
+  await alice.getByTestId('encryptedTyping').getByText(b.handle).waitFor()
+  // Enter sends and leaves the composer focused for the next message.
+  await bob.getByTestId('encryptedMessageInput').fill('hi alice, so is this')
+  await bob.keyboard.press('Enter')
+  await bob.keyboard.type('and this')
+  await bob.keyboard.press('Enter')
+  await sees(alice, 'and this')
+  await alice.getByTestId('encryptedTyping').waitFor({state: 'detached'})
   await sees(bob, 'hi alice, so is this')
   await sees(alice, 'hi alice, so is this')
 

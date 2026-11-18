@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {ScrollView, View} from 'react-native'
+import {ScrollView, type TextInput, View} from 'react-native'
 import {type HandleString} from '@atproto/syntax'
 import {Trans, useLingui} from '@lingui/react/macro'
 import {type NativeStackScreenProps} from '@react-navigation/native-stack'
@@ -366,6 +366,7 @@ function Conversation({
   const [error, setError] = useState<string>()
   const [text, setText] = useState('')
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null)
+  const composer = useRef<React.ComponentRef<typeof TextInput>>(null)
   const others = useRooms(chat, version).find(r => r.id === roomId)?.others
 
   useEffect(() => {
@@ -394,10 +395,19 @@ function Conversation({
   const messages: Message[] =
     opened && version >= 0 ? chat.messages(roomId) : []
 
+  const typing = opened && version >= 0 ? chat.typing(roomId) : []
+
+  const onChangeText = (next: string) => {
+    setText(next)
+    chat.setTyping(roomId, next.length > 0)
+  }
+
   const onSend = () => {
     const body = text.trim()
     if (!body) return
-    setText('')
+    onChangeText('')
+    // Ready for the next message, however this one was sent.
+    composer.current?.focus()
     chat.send(roomId, body).catch(e => setError(String(e)))
   }
 
@@ -446,6 +456,20 @@ function Conversation({
           </View>
         ))}
       </ScrollView>
+      {typing.length > 0 && (
+        <View
+          testID="encryptedTyping"
+          style={[a.flex_row, a.gap_xs, a.align_center]}>
+          {typing.map(did => (
+            <Name key={did} did={did} />
+          ))}
+          <Text style={[t.atoms.text_contrast_medium]}>
+            <Trans comment="Follows the name of whoever is typing">
+              is typing…
+            </Trans>
+          </Text>
+        </View>
+      )}
       <View style={[a.flex_row, a.gap_sm, a.align_center]}>
         <View style={[a.flex_1]}>
           <TextField.Root>
@@ -454,8 +478,12 @@ function Conversation({
               label={l`Message`}
               placeholder={l`Write an encrypted message`}
               value={text}
-              onChangeText={setText}
+              onChangeText={onChangeText}
               onSubmitEditing={onSend}
+              submitBehavior="submit"
+              // react-native-web only knows the older spelling.
+              blurOnSubmit={false}
+              inputRef={composer}
               editable={opened}
             />
           </TextField.Root>

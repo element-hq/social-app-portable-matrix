@@ -38,6 +38,10 @@ export type Chat = {
   open(roomId: string): Promise<void>
   messages(roomId: string): Message[]
   send(roomId: string, text: string): Promise<void>
+  /** Say whether we are typing in the room. */
+  setTyping(roomId: string, typing: boolean): void
+  /** DIDs of the others typing in the room now. */
+  typing(roomId: string): string[]
   /** The room we share with just `did`, created if there is none. */
   chatWith(did: string): Promise<string>
   /** Whether `did` has a device we can encrypt to. */

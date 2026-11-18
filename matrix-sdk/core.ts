@@ -227,6 +227,8 @@ async function begin(options: Options): Promise<Chat> {
       timeline: TimelineInterface
       items: TimelineItemInterface[]
       listening: unknown
+      typing: string[]
+      typingListening: unknown
     }
   >()
 
@@ -239,6 +241,8 @@ async function begin(options: Options): Promise<Chat> {
       timeline: await room.timeline(),
       items: [] as TimelineItemInterface[],
       listening: undefined as unknown,
+      typing: [] as string[],
+      typingListening: undefined as unknown,
     }
     timelines.set(roomId, entry)
     /*
@@ -248,6 +252,12 @@ async function begin(options: Options): Promise<Chat> {
     entry.listening = await entry.timeline.addListener({
       onUpdate: (diffs: TimelineDiff[]) => {
         apply(entry.items, diffs)
+        onChange()
+      },
+    })
+    entry.typingListening = room.subscribeToTypingNotifications({
+      call: (userIds: string[]) => {
+        entry.typing = userIds.filter(u => u !== me).map(didOf)
         onChange()
       },
     })
@@ -345,6 +355,16 @@ async function begin(options: Options): Promise<Chat> {
       if (!content) throw new Error('createMessageContent failed')
       await timeline.send(content)
     },
+
+    setTyping(roomId, typing) {
+      // Best effort, and the SDK spaces repeats out itself.
+      void client
+        .getRoom(roomId)
+        ?.typingNotice(typing)
+        .catch(() => {})
+    },
+
+    typing: roomId => timelines.get(roomId)?.typing ?? [],
 
     async chatWith(peer) {
       for (const room of await chat.rooms()) {
