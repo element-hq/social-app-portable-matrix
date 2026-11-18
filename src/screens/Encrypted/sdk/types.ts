@@ -8,8 +8,6 @@ export type Options = {
   plc: string
   did: string
   accessJwt: string
-  /** Called whenever rooms or messages may have changed. */
-  onChange: () => void
 }
 
 export type RoomInfo = {
@@ -30,6 +28,11 @@ export type Message = {
 }
 
 export type Chat = {
+  /**
+   * Call `listener` whenever rooms or messages may have changed, until the
+   * returned function is called.
+   */
+  subscribe(listener: () => void): () => void
   rooms(): Promise<RoomInfo[]>
   /** Join the room if we are invited, and start following its timeline. */
   open(roomId: string): Promise<void>

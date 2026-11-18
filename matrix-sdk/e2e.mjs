@@ -24,7 +24,9 @@ const SHOTS = process.env.SHOTS
 const browser = await chromium.launch({headless: !process.env.HEADED})
 
 async function signIn(name) {
-  const context = await browser.newContext({viewport: {width: 1300, height: 900}})
+  const context = await browser.newContext({
+    viewport: {width: 1300, height: 900},
+  })
   const page = await context.newPage()
   page.on('pageerror', e => console.log(`[${name}] pageerror ${e.message}`))
   page.on('console', m => {
@@ -42,6 +44,11 @@ async function signIn(name) {
   await page.getByRole('link', {name: /Encrypted/}).click({timeout: 60_000})
   // The core is up (keys published, inbox space made) once the list shows.
   await page.getByTestId('encryptedHandleInput').waitFor({timeout: 90_000})
+  // Leaving the screen and coming back must find the same client running,
+  // not start a second one on the same device.
+  await page.getByRole('link', {name: 'Home'}).first().click()
+  await page.getByRole('link', {name: /Encrypted/}).click()
+  await page.getByTestId('encryptedHandleInput').waitFor()
   return page
 }
 
@@ -51,19 +58,29 @@ async function say(page, text) {
 }
 
 const sees = (page, text) =>
-  page.getByTestId('encryptedMessage').filter({hasText: text}).waitFor({timeout: 60_000})
+  page
+    .getByTestId('encryptedMessage')
+    .filter({hasText: text})
+    .waitFor({timeout: 60_000})
 
+const pages = {}
 try {
   const [alice, bob] = await Promise.all([signIn('alice'), signIn('bob')])
+  Object.assign(pages, {alice, bob})
 
   await alice.getByTestId('encryptedHandleInput').fill('bob.test')
   await alice.getByTestId('encryptedStartBtn').click()
   await alice.getByTestId('encryptedMessageInput').waitFor({timeout: 60_000})
+  await alice.getByTestId('encryptedPeer').getByText('Bob').waitFor()
   await say(alice, 'hi bob, this is secret')
+  // Her own message shows without leaving the conversation.
+  await sees(alice, 'hi bob, this is secret')
 
   await bob.getByTestId('encryptedRoom').first().click({timeout: 60_000})
   await sees(bob, 'hi bob, this is secret')
+  await bob.getByTestId('encryptedPeer').getByText('Alice').waitFor()
   await say(bob, 'hi alice, so is this')
+  await sees(bob, 'hi alice, so is this')
   await sees(alice, 'hi alice, so is this')
   if (SHOTS) {
     await alice.screenshot({path: path.join(SHOTS, 'alice.png')})
@@ -91,6 +108,13 @@ try {
   assert(!raw.includes('this is secret'), 'the PDS holds no plaintext')
   assert(raw.includes('m.room.encrypted'), 'the letters are Olm ciphertext')
   console.log(`ok: ${stored.records.length} letters on the PDS, none readable`)
+} catch (e) {
+  // What each of them was looking at.
+  for (const [name, page] of Object.entries(pages)) {
+    const text = await page.getByTestId('encryptedScreen').innerText()
+    console.log(`[${name}] screen: ${JSON.stringify(text)}`)
+  }
+  throw e
 } finally {
   await browser.close()
 }

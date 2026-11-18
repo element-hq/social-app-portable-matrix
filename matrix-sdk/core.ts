@@ -96,7 +96,30 @@ function apply(items: TimelineItemInterface[], diffs: TimelineDiff[]) {
 
 let initialised: Promise<void> | undefined
 
-export async function start(options: Options): Promise<Chat> {
+/**
+ * One client per account for the life of the page. A second one on the same
+ * device and store would race the first for every inbound message (each
+ * Olm message decrypts once), so the screen remounting must find the one
+ * already running.
+ */
+const running = new Map<string, Promise<Chat>>()
+
+export function start(options: Options): Promise<Chat> {
+  let chat = running.get(options.did)
+  if (chat) {
+    chat.then(
+      c => c.setToken(options.accessJwt),
+      () => {},
+    )
+  } else {
+    chat = begin(options)
+    running.set(options.did, chat)
+    chat.catch(() => running.delete(options.did))
+  }
+  return chat
+}
+
+async function begin(options: Options): Promise<Chat> {
   initialised ??= uniffiInitAsync().then(() => {
     initPlatform(
       {
@@ -111,7 +134,10 @@ export async function start(options: Options): Promise<Chat> {
   })
   await initialised
 
-  const {pds, plc, did, onChange} = options
+  const {pds, plc, did} = options
+  // The navigator can keep several instances of the screen mounted.
+  const listeners = new Set<() => void>()
+  const onChange = () => listeners.forEach(listener => listener())
   const me = userOf(did)
   // ponytail: the store is not encrypted at rest (no passphrase); it would
   // sit in the same origin's storage as the store anyway. Key it from the
@@ -191,6 +217,11 @@ export async function start(options: Options): Promise<Chat> {
   }
 
   const chat: Chat = {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+
     async rooms() {
       const out: RoomInfo[] = []
       for (const room of client.rooms()) {

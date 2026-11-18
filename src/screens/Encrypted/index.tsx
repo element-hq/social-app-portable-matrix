@@ -53,7 +53,6 @@ function useChat() {
           plc: PLC,
           did,
           accessJwt: token.current!,
-          onChange: () => !stale && setVersion(v => v + 1),
         })
         if (stale) return
         setChat(started)
@@ -66,8 +65,8 @@ function useChat() {
       stale = true
     }
     /*
-     * ponytail: the core lives for the page's lifetime (the SDK has no
-     * teardown here), so switching accounts needs a reload.
+     * ponytail: each account's core lives for the page's lifetime (the SDK
+     * has no teardown here) and is found again on remount.
      */
   }, [did, service])
 
@@ -75,7 +74,21 @@ function useChat() {
     if (chat && accessJwt) chat.setToken(accessJwt)
   }, [chat, accessJwt])
 
+  useEffect(() => chat?.subscribe(() => setVersion(v => v + 1)), [chat])
+
   return {chat, status, version}
+}
+
+function useRooms(chat: Chat, version: number) {
+  const [rooms, setRooms] = useState<RoomInfo[]>([])
+  useEffect(() => {
+    let stale = false
+    void chat.rooms().then(r => !stale && setRooms(r))
+    return () => {
+      stale = true
+    }
+  }, [chat, version])
+  return rooms
 }
 
 function Name({did}: {did: string}) {
@@ -148,18 +161,10 @@ function ChatList({
   const t = useTheme()
   const {t: l} = useLingui()
   const client = usePdsClient()
-  const [rooms, setRooms] = useState<RoomInfo[]>([])
+  const rooms = useRooms(chat, version)
   const [handle, setHandle] = useState('')
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    let stale = false
-    void chat.rooms().then(r => !stale && setRooms(r))
-    return () => {
-      stale = true
-    }
-  }, [chat, version])
 
   const onStart = async () => {
     setBusy(true)
@@ -268,6 +273,7 @@ function Conversation({
   const [error, setError] = useState<string>()
   const [text, setText] = useState('')
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null)
+  const others = useRooms(chat, version).find(r => r.id === roomId)?.others
 
   useEffect(() => {
     let stale = false
@@ -304,16 +310,22 @@ function Conversation({
 
   return (
     <View style={[a.p_lg, a.gap_md]}>
-      <Button
-        label={l`Back to chats`}
-        color="secondary"
-        size="small"
-        onPress={onBack}
-        style={[a.self_start]}>
-        <ButtonText>
-          <Trans>All chats</Trans>
-        </ButtonText>
-      </Button>
+      <View style={[a.flex_row, a.gap_md, a.align_center]}>
+        <Button
+          label={l`Back to chats`}
+          color="secondary"
+          size="small"
+          onPress={onBack}>
+          <ButtonText>
+            <Trans>All chats</Trans>
+          </ButtonText>
+        </Button>
+        <View testID="encryptedPeer" style={[a.flex_row, a.gap_sm]}>
+          {others?.map(did => (
+            <Name key={did} did={did} />
+          ))}
+        </View>
+      </View>
       {error && <Text style={[{color: t.palette.negative_500}]}>{error}</Text>}
       {!opened && !error && <Loader size="lg" />}
       <ScrollView
