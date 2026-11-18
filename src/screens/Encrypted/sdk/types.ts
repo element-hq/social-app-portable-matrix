@@ -57,6 +57,8 @@ export type Chat = {
   typing(roomId: string): string[]
   /** The room we share with just `peer` (a DID or Matrix ID), made if need be. */
   chatWith(peer: string): Promise<string>
+  /** Add `peer` (a DID or Matrix ID) to a room we are in. */
+  invite(roomId: string, peer: string): Promise<void>
   /** Whether `peer` (a DID or Matrix ID) can be reached. */
   canChat(peer: string): Promise<boolean>
   /**

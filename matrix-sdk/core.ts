@@ -391,6 +391,11 @@ async function begin(options: Options): Promise<Chat> {
       return roomId
     },
 
+    async invite(roomId, peer) {
+      await client.getRoom(roomId)!.inviteUserById(userOf(peer))
+      onChange()
+    },
+
     async canChat(peer) {
       // ponytail: taken on trust; the invite fails if the bridge cannot
       // find them.

@@ -156,6 +156,33 @@ try {
   await alice.getByTestId('encryptedRoom').first().click()
   await sees(alice, 'from my phone')
 
+  if (SHOTS) await alice.screenshot({path: path.join(SHOTS, 'direct.png')})
+
+  // A third joins: alice adds carol with the (+), which makes the chat a
+  // group, where whoever spoke is named.
+  const c = await account('carol')
+  const carol = await signIn('carol', c.handle)
+  pages.carol = carol
+  await alice.getByTestId('encryptedAddBtn').click()
+  await alice.getByTestId('encryptedAddInput').fill(b.handle)
+  await alice.getByTestId('encryptedAddConfirmBtn').click()
+  await alice.getByTestId('encryptedAddError').waitFor()
+  await alice.getByTestId('encryptedAddInput').fill(c.handle)
+  await alice.getByTestId('encryptedAddConfirmBtn').click()
+  await alice.getByTestId('encryptedAddInput').waitFor({state: 'detached'})
+  await alice.getByTestId('encryptedPeer').getByText(c.handle).waitFor()
+  await carol.getByTestId('encryptedRoom').first().click({timeout: 90_000})
+  await carol.getByTestId('encryptedMessageInput').waitFor({timeout: 60_000})
+  await say(carol, 'hello, I am new')
+  await sees(alice, 'hello, I am new')
+  await sees(bob, 'hello, I am new')
+  await bob.getByTestId('encryptedSender').getByText(c.handle).waitFor()
+  await say(bob, 'welcome carol')
+  await sees(carol, 'welcome carol')
+  await carol.getByTestId('encryptedSender').getByText(b.handle).waitFor()
+  // What was said before she came is not hers to read.
+  assert.equal(await carol.getByText('this is secret').count(), 0)
+
   if (SHOTS) {
     await alice.screenshot({path: path.join(SHOTS, 'alice.png')})
     await bob.screenshot({path: path.join(SHOTS, 'bob.png')})

@@ -1,19 +1,18 @@
 import {useEffect, useRef, useState} from 'react'
 import {ScrollView, type TextInput, View} from 'react-native'
-import {type HandleString} from '@atproto/syntax'
 import {plural} from '@lingui/core/macro'
 import {Trans, useLingui} from '@lingui/react/macro'
 import {type NativeStackScreenProps} from '@react-navigation/native-stack'
 
 import {type CommonNavigatorParams} from '#/lib/routes/types'
-import {usePdsClient, useSession} from '#/state/session'
+import {useSession} from '#/state/session'
 import {atoms as a, useTheme} from '#/alf'
 import {Button, ButtonText} from '#/components/Button'
 import * as TextField from '#/components/forms/TextField'
 import * as Layout from '#/components/Layout'
 import {Loader} from '#/components/Loader'
 import {Text} from '#/components/Typography'
-import {com} from '#/lexicons'
+import {AddPeople, useResolvePeer} from './components/AddPeople'
 import {MessageRow} from './components/MessageRow'
 import {
   peerName,
@@ -111,6 +110,25 @@ function useRooms(chat: Chat, version: number) {
 }
 
 /**
+ * The (+) for the open conversation, once we know who is in it.
+ */
+function AddToConversation({
+  chat,
+  roomId,
+  version,
+}: {
+  chat: Chat
+  roomId: string
+  version: number
+}) {
+  const room = useRooms(chat, version).find(r => r.id === roomId)
+  // Until we have joined, the room is not ours to add to.
+  return room && !room.invited ? (
+    <AddPeople chat={chat} roomId={roomId} members={room.others} />
+  ) : null
+}
+
+/**
  * Who the open conversation is with, where the screen's title otherwise is.
  */
 function ConversationHeading({
@@ -161,7 +179,11 @@ export function EncryptedScreen({}: NativeStackScreenProps<
             </Layout.Header.SubtitleText>
           </Layout.Header.Content>
         )}
-        <Layout.Header.Slot />
+        <Layout.Header.Slot>
+          {chat && roomId && (
+            <AddToConversation chat={chat} roomId={roomId} version={version} />
+          )}
+        </Layout.Header.Slot>
       </Layout.Header.Outer>
       <Layout.Content>
         {status === 'starting' ? (
@@ -277,7 +299,7 @@ function ChatList({
 }) {
   const t = useTheme()
   const {t: l} = useLingui()
-  const client = usePdsClient()
+  const resolvePeer = useResolvePeer()
   const rooms = useRooms(chat, version)
   const [handle, setHandle] = useState('')
   const [error, setError] = useState<string>()
@@ -287,19 +309,8 @@ function ChatList({
     setBusy(true)
     setError(undefined)
     try {
-      const entered = handle.trim()
-      const name = entered.replace(/^@/, '')
-      // A Matrix ID (`@user:server`) is someone on another network.
-      const did =
-        entered.startsWith('@') && entered.includes(':')
-          ? entered
-          : name.startsWith('did:')
-            ? name
-            : (
-                await client.call(com.atproto.identity.resolveHandle, {
-                  handle: name as HandleString,
-                })
-              ).did
+      const name = handle.trim().replace(/^@/, '')
+      const did = await resolvePeer(handle)
       if (!(await chat.canChat(did))) {
         setError(l`${name} has not set up encrypted chat yet.`)
         return
