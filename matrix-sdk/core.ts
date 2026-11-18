@@ -39,8 +39,16 @@ const DEVICE = 'io.element.portable.device'
 /** No homeserver: nothing listens here. */
 const NO_HOMESERVER = 'http://127.0.0.1:9'
 
-const userOf = (did: string) => `@${did.replace(/^did:plc:/, '')}:${DOMAIN}`
-const didOf = (userId: string) => `did:plc:${userId.slice(1).split(':')[0]}`
+/*
+ * People are DIDs to the app and Matrix IDs to the SDK. Someone on another
+ * network, reached through the bridge, is a Matrix ID to both.
+ */
+const userOf = (peer: string) =>
+  peer.startsWith('@') ? peer : `@${peer.replace(/^did:plc:/, '')}:${DOMAIN}`
+const didOf = (userId: string) =>
+  userId.endsWith(`:${DOMAIN}`)
+    ? `did:plc:${userId.slice(1).split(':')[0]}`
+    : userId
 
 function deviceIdFor(did: string): string {
   const key = `pm-atproto-device:${did}`
@@ -185,7 +193,7 @@ async function begin(options: Options): Promise<Chat> {
     oidcData: undefined,
     slidingSyncVersion: SlidingSyncVersion.Native,
   })
-  await client.atprotoConnect(pds, plc, did, options.accessJwt)
+  await client.atprotoConnect(pds, plc, did, options.accessJwt, options.bridge)
   // No homeserver, so no arbiter: forks resolve by epoch id.
   client.photonSetArbiterRooms(false)
   // Built for what it sets up (the event cache); never started, as there is
@@ -377,6 +385,9 @@ async function begin(options: Options): Promise<Chat> {
     },
 
     async canChat(peer) {
+      // ponytail: taken on trust; the invite fails if the bridge cannot
+      // find them.
+      if (peer.startsWith('@')) return Boolean(options.bridge)
       try {
         const doc = (await (await fetch(`${plc}/${peer}`)).json()) as {
           service?: {id: string; serviceEndpoint: string}[]

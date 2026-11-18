@@ -8,18 +8,26 @@ export type Options = {
   plc: string
   did: string
   accessJwt: string
+  /**
+   * The DID of a portable-matrix bridge: with one, chats can include Matrix
+   * users (and whoever else it bridges), named by their Matrix ID.
+   */
+  bridge?: string
 }
 
 export type RoomInfo = {
   id: string
   invited: boolean
-  /** DIDs of everyone in the room but us (for an invite, the inviter). */
+  /**
+   * Everyone in the room but us (for an invite, the inviter): a DID, or the
+   * Matrix ID of someone on another network.
+   */
   others: string[]
 }
 
 export type Message = {
   key: string
-  /** The sender's DID. */
+  /** The sender's DID or Matrix ID. */
   sender: string
   mine: boolean
   /** Undefined for a message this device cannot decrypt. */
@@ -42,10 +50,10 @@ export type Chat = {
   setTyping(roomId: string, typing: boolean): void
   /** DIDs of the others typing in the room now. */
   typing(roomId: string): string[]
-  /** The room we share with just `did`, created if there is none. */
-  chatWith(did: string): Promise<string>
-  /** Whether `did` has a device we can encrypt to. */
-  canChat(did: string): Promise<boolean>
+  /** The room we share with just `peer` (a DID or Matrix ID), made if need be. */
+  chatWith(peer: string): Promise<string>
+  /** Whether `peer` (a DID or Matrix ID) can be reached. */
+  canChat(peer: string): Promise<boolean>
   /**
    * Whether the account already has an identity, made on another device,
    * that this device must be given before it can do anything.

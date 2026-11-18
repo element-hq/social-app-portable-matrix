@@ -22,6 +22,11 @@ import {type Chat, loadCore, type Message, type RoomInfo} from './sdk'
  */
 const PLC = process.env.EXPO_PUBLIC_PLC_URL || 'https://plc.directory'
 
+/**
+ * The DID of a portable-matrix bridge, if chats may include Matrix users.
+ */
+const BRIDGE = process.env.EXPO_PUBLIC_MATRIX_BRIDGE_DID || undefined
+
 type Status = 'starting' | 'ready' | 'unsupported' | {error: string}
 
 /**
@@ -53,6 +58,7 @@ function useChat() {
           plc: PLC,
           did,
           accessJwt: token.current!,
+          bridge: BRIDGE,
         })
         if (stale) return
         setChat(started)
@@ -91,11 +97,17 @@ function useRooms(chat: Chat, version: number) {
   return rooms
 }
 
-function Name({did}: {did: string}) {
-  const {data: profile} = useProfileQuery({did})
+/**
+ * Who `peer` is: a DID's profile name, or the Matrix ID of someone on
+ * another network.
+ */
+function Name({peer}: {peer: string}) {
+  const {data: profile} = useProfileQuery({
+    did: peer.startsWith('@') ? undefined : peer,
+  })
   return (
     <Text emoji style={[a.text_md, a.font_semi_bold]}>
-      {profile ? profile.displayName || `@${profile.handle}` : did}
+      {profile ? profile.displayName || `@${profile.handle}` : peer}
     </Text>
   )
 }
@@ -250,14 +262,19 @@ function ChatList({
     setBusy(true)
     setError(undefined)
     try {
-      const name = handle.trim().replace(/^@/, '')
-      const did = name.startsWith('did:')
-        ? name
-        : (
-            await client.call(com.atproto.identity.resolveHandle, {
-              handle: name as HandleString,
-            })
-          ).did
+      const entered = handle.trim()
+      const name = entered.replace(/^@/, '')
+      // A Matrix ID (`@user:server`) is someone on another network.
+      const did =
+        entered.startsWith('@') && entered.includes(':')
+          ? entered
+          : name.startsWith('did:')
+            ? name
+            : (
+                await client.call(com.atproto.identity.resolveHandle, {
+                  handle: name as HandleString,
+                })
+              ).did
       if (!(await chat.canChat(did))) {
         setError(l`${name} has not set up encrypted chat yet.`)
         return
@@ -279,7 +296,11 @@ function ChatList({
             <TextField.Input
               testID="encryptedHandleInput"
               label={l`Handle to chat with`}
-              placeholder={l`e.g. alice.bsky.social`}
+              placeholder={
+                BRIDGE
+                  ? l`e.g. alice.bsky.social or @bob:matrix.org`
+                  : l`e.g. alice.bsky.social`
+              }
               value={handle}
               onChangeText={setHandle}
               onSubmitEditing={() => void onStart()}
@@ -322,7 +343,7 @@ function ChatList({
           ]}>
           <View style={[a.flex_row, a.gap_sm]}>
             {room.others.map(did => (
-              <Name key={did} did={did} />
+              <Name key={did} peer={did} />
             ))}
           </View>
           {room.invited && (
@@ -425,7 +446,7 @@ function Conversation({
         </Button>
         <View testID="encryptedPeer" style={[a.flex_row, a.gap_sm]}>
           {others?.map(did => (
-            <Name key={did} did={did} />
+            <Name key={did} peer={did} />
           ))}
         </View>
       </View>
@@ -461,7 +482,7 @@ function Conversation({
           testID="encryptedTyping"
           style={[a.flex_row, a.gap_xs, a.align_center]}>
           {typing.map(did => (
-            <Name key={did} did={did} />
+            <Name key={did} peer={did} />
           ))}
           <Text style={[t.atoms.text_contrast_medium]}>
             <Trans comment="Follows the name of whoever is typing">
