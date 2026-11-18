@@ -1,0 +1,96 @@
+/*
+ * The one check of the Encrypted tab: alice and bob, each signed in to the
+ * web app in their own browser context, exchange messages, and what their
+ * PDS holds of it is not the plaintext.
+ *
+ * Needs the mock network (`pnpm e2e:mock-server`, then
+ * `curl -X POST 'localhost:1986/?users&follows&posts'`), the built core
+ * (`matrix-sdk/build.sh`) and the web app in e2e mode on :8081 with
+ * EXPO_PUBLIC_PLC_URL=http://localhost:3001. Playwright is borrowed:
+ *
+ *   PLAYWRIGHT=../aurora-testing-portable/node_modules/playwright node matrix-sdk/e2e.mjs
+ */
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import path from 'node:path'
+
+const {chromium} = createRequire(import.meta.url)(
+  path.resolve(process.env.PLAYWRIGHT ?? 'playwright'),
+)
+const APP = process.env.APP ?? 'http://localhost:8081'
+const PDS = process.env.PDS ?? 'http://localhost:3000'
+const SHOTS = process.env.SHOTS
+
+const browser = await chromium.launch({headless: !process.env.HEADED})
+
+async function signIn(name) {
+  const context = await browser.newContext({viewport: {width: 1300, height: 900}})
+  const page = await context.newPage()
+  page.on('pageerror', e => console.log(`[${name}] pageerror ${e.message}`))
+  page.on('console', m => {
+    if (m.type() === 'error') console.log(`[${name}] ${m.text().slice(0, 300)}`)
+  })
+  await page.goto(APP)
+  await page.getByRole('button', {name: 'Sign in'}).first().click()
+  await page.getByTestId('selectServiceButton').click()
+  await page.getByTestId('manualSelectBtn').click()
+  await page.getByTestId('customServerTextInput').fill(PDS)
+  await page.getByTestId('doneBtn').click()
+  await page.getByTestId('loginUsernameInput').fill(`${name}.test`)
+  await page.getByTestId('loginPasswordInput').fill('hunter2')
+  await page.getByTestId('loginNextButton').click()
+  await page.getByRole('link', {name: /Encrypted/}).click({timeout: 60_000})
+  // The core is up (keys published, inbox space made) once the list shows.
+  await page.getByTestId('encryptedHandleInput').waitFor({timeout: 90_000})
+  return page
+}
+
+async function say(page, text) {
+  await page.getByTestId('encryptedMessageInput').fill(text)
+  await page.getByTestId('encryptedSendBtn').click()
+}
+
+const sees = (page, text) =>
+  page.getByTestId('encryptedMessage').filter({hasText: text}).waitFor({timeout: 60_000})
+
+try {
+  const [alice, bob] = await Promise.all([signIn('alice'), signIn('bob')])
+
+  await alice.getByTestId('encryptedHandleInput').fill('bob.test')
+  await alice.getByTestId('encryptedStartBtn').click()
+  await alice.getByTestId('encryptedMessageInput').waitFor({timeout: 60_000})
+  await say(alice, 'hi bob, this is secret')
+
+  await bob.getByTestId('encryptedRoom').first().click({timeout: 60_000})
+  await sees(bob, 'hi bob, this is secret')
+  await say(bob, 'hi alice, so is this')
+  await sees(alice, 'hi alice, so is this')
+  if (SHOTS) {
+    await alice.screenshot({path: path.join(SHOTS, 'alice.png')})
+    await bob.screenshot({path: path.join(SHOTS, 'bob.png')})
+  }
+
+  // What alice's PDS holds of her side: letters in bob's inbox space.
+  const xrpc = async (nsid, init, query = '') =>
+    (await fetch(`${PDS}/xrpc/${nsid}${query}`, init)).json()
+  const login = name =>
+    xrpc('com.atproto.server.createSession', {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify({identifier: `${name}.test`, password: 'hunter2'}),
+    })
+  const [a, b] = await Promise.all([login('alice'), login('bob')])
+  const space = `at://${b.did}/space/io.element.portable.inbox/self`
+  const stored = await xrpc(
+    'com.atproto.space.listRecords',
+    {headers: {authorization: `Bearer ${a.accessJwt}`}},
+    `?space=${encodeURIComponent(space)}&repo=${a.did}&limit=100`,
+  )
+  assert(stored.records.length > 0, 'alice wrote letters to bob')
+  const raw = JSON.stringify(stored)
+  assert(!raw.includes('this is secret'), 'the PDS holds no plaintext')
+  assert(raw.includes('m.room.encrypted'), 'the letters are Olm ciphertext')
+  console.log(`ok: ${stored.records.length} letters on the PDS, none readable`)
+} finally {
+  await browser.close()
+}
