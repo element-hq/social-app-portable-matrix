@@ -122,7 +122,14 @@ export function EncryptedScreen({}: NativeStackScreenProps<
   return (
     <Layout.Screen testID="encryptedScreen">
       <Layout.Header.Outer>
-        <Layout.Header.BackButton />
+        <Layout.Header.BackButton
+          onPress={e => {
+            // From a conversation, back means the chat list.
+            if (!roomId) return
+            e.preventDefault()
+            setRoomId(undefined)
+          }}
+        />
         <Layout.Header.Content>
           <Layout.Header.TitleText>
             <Trans>Encrypted</Trans>
