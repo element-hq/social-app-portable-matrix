@@ -1,11 +1,11 @@
 import {useEffect, useRef, useState} from 'react'
 import {ScrollView, type TextInput, View} from 'react-native'
 import {type HandleString} from '@atproto/syntax'
+import {plural} from '@lingui/core/macro'
 import {Trans, useLingui} from '@lingui/react/macro'
 import {type NativeStackScreenProps} from '@react-navigation/native-stack'
 
 import {type CommonNavigatorParams} from '#/lib/routes/types'
-import {useProfileQuery} from '#/state/queries/profile'
 import {usePdsClient, useSession} from '#/state/session'
 import {atoms as a, useTheme} from '#/alf'
 import {Button, ButtonText} from '#/components/Button'
@@ -14,6 +14,13 @@ import * as Layout from '#/components/Layout'
 import {Loader} from '#/components/Loader'
 import {Text} from '#/components/Typography'
 import {com} from '#/lexicons'
+import {MessageRow} from './components/MessageRow'
+import {
+  peerName,
+  PeersAvatar,
+  PeersHeading,
+  usePeerProfiles,
+} from './components/Peers'
 import {type Chat, loadCore, type Message, type RoomInfo} from './sdk'
 
 /**
@@ -104,17 +111,23 @@ function useRooms(chat: Chat, version: number) {
 }
 
 /**
- * Who `peer` is: a DID's profile name, or the Matrix ID of someone on
- * another network.
+ * Who the open conversation is with, where the screen's title otherwise is.
  */
-function Name({peer}: {peer: string}) {
-  const {data: profile} = useProfileQuery({
-    did: peer.startsWith('@') ? undefined : peer,
-  })
-  return (
-    <Text emoji style={[a.text_md, a.font_semi_bold]}>
-      {profile ? profile.displayName || `@${profile.handle}` : peer}
-    </Text>
+function ConversationHeading({
+  chat,
+  roomId,
+  version,
+}: {
+  chat: Chat
+  roomId: string
+  version: number
+}) {
+  const others = useRooms(chat, version).find(r => r.id === roomId)?.others
+  const profiles = usePeerProfiles(others ?? [])
+  return others ? (
+    <PeersHeading peers={others} profiles={profiles} />
+  ) : (
+    <View style={[a.flex_1]} />
   )
 }
 
@@ -136,14 +149,18 @@ export function EncryptedScreen({}: NativeStackScreenProps<
             setRoomId(undefined)
           }}
         />
-        <Layout.Header.Content>
-          <Layout.Header.TitleText>
-            <Trans>Encrypted</Trans>
-          </Layout.Header.TitleText>
-          <Layout.Header.SubtitleText>
-            <Trans>End-to-end encrypted, over your PDS</Trans>
-          </Layout.Header.SubtitleText>
-        </Layout.Header.Content>
+        {chat && roomId ? (
+          <ConversationHeading chat={chat} roomId={roomId} version={version} />
+        ) : (
+          <Layout.Header.Content>
+            <Layout.Header.TitleText>
+              <Trans>Encrypted</Trans>
+            </Layout.Header.TitleText>
+            <Layout.Header.SubtitleText>
+              <Trans>End-to-end encrypted, over your PDS</Trans>
+            </Layout.Header.SubtitleText>
+          </Layout.Header.Content>
+        )}
         <Layout.Header.Slot />
       </Layout.Header.Outer>
       <Layout.Content>
@@ -162,12 +179,7 @@ export function EncryptedScreen({}: NativeStackScreenProps<
         ) : chat && version >= 0 && chat.locked() ? (
           <Unlock chat={chat} />
         ) : chat && roomId ? (
-          <Conversation
-            chat={chat}
-            roomId={roomId}
-            version={version}
-            onBack={() => setRoomId(undefined)}
-          />
+          <Conversation chat={chat} roomId={roomId} version={version} />
         ) : chat ? (
           <ChatList chat={chat} version={version} onOpen={setRoomId} />
         ) : null}
@@ -340,32 +352,11 @@ function ChatList({
           <Trans>No encrypted chats yet.</Trans>
         </Text>
       )}
-      {rooms.map(room => (
-        <Button
-          key={room.id}
-          testID="encryptedRoom"
-          label={l`Open chat`}
-          onPress={() => onOpen(room.id)}
-          style={[
-            a.flex_row,
-            a.justify_between,
-            a.p_md,
-            a.rounded_md,
-            a.border,
-            t.atoms.border_contrast_low,
-          ]}>
-          <View style={[a.flex_row, a.gap_sm]}>
-            {room.others.map(did => (
-              <Name key={did} peer={did} />
-            ))}
-          </View>
-          {room.invited && (
-            <Text style={[{color: t.palette.primary_500}]}>
-              <Trans>Invited you</Trans>
-            </Text>
-          )}
-        </Button>
-      ))}
+      <View>
+        {rooms.map(room => (
+          <ChatRow key={room.id} room={room} onOpen={onOpen} />
+        ))}
+      </View>
       <View style={[a.gap_xs, a.pt_lg]}>
         <Text style={[t.atoms.text_contrast_medium]}>
           <Trans>
@@ -383,16 +374,65 @@ function ChatList({
   )
 }
 
+/**
+ * A chat in the list, as the app's own DMs list theirs: avatar, who it is
+ * with, and their handle.
+ */
+function ChatRow({
+  room,
+  onOpen,
+}: {
+  room: RoomInfo
+  onOpen: (roomId: string) => void
+}) {
+  const t = useTheme()
+  const {t: l} = useLingui()
+  const profiles = usePeerProfiles(room.others)
+  const names = room.others.map(p => peerName(p, profiles)).join(', ')
+  const profile =
+    room.others.length === 1 ? profiles.get(room.others[0]) : undefined
+  const members = room.others.length + 1
+  return (
+    <Button
+      testID="encryptedRoom"
+      label={l`Open chat with ${names}`}
+      onPress={() => onOpen(room.id)}
+      style={[a.flex_row, a.align_center, a.gap_md, a.py_md]}>
+      <PeersAvatar peers={room.others} profiles={profiles} size={52} />
+      <View style={[a.flex_1]}>
+        <Text
+          emoji
+          numberOfLines={1}
+          style={[a.text_md, a.font_semi_bold, a.leading_normal]}>
+          {names}
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={[a.text_sm, t.atoms.text_contrast_medium]}>
+          {profile
+            ? `@${profile.handle}`
+            : room.others.length > 1
+              ? plural(members, {one: '# member', other: '# members'})
+              : null}
+        </Text>
+      </View>
+      {room.invited && (
+        <Text style={[{color: t.palette.primary_500}]}>
+          <Trans>Invited you</Trans>
+        </Text>
+      )}
+    </Button>
+  )
+}
+
 function Conversation({
   chat,
   roomId,
   version,
-  onBack,
 }: {
   chat: Chat
   roomId: string
   version: number
-  onBack: () => void
 }) {
   const t = useTheme()
   const {t: l} = useLingui()
@@ -431,6 +471,13 @@ function Conversation({
 
   const typing = opened && version >= 0 ? chat.typing(roomId) : []
 
+  // Whoever has spoken too: someone may have left since.
+  const profiles = usePeerProfiles([
+    ...(others ?? []),
+    ...messages.filter(m => !m.mine).map(m => m.sender),
+  ])
+  const isGroup = (others?.length ?? 0) > 1
+
   const onChangeText = (next: string) => {
     setText(next)
     chat.setTyping(roomId, next.length > 0)
@@ -447,56 +494,30 @@ function Conversation({
 
   return (
     <View style={[a.p_lg, a.gap_md]}>
-      <View style={[a.flex_row, a.gap_md, a.align_center]}>
-        <Button
-          label={l`Back to chats`}
-          color="secondary"
-          size="small"
-          onPress={onBack}>
-          <ButtonText>
-            <Trans>All chats</Trans>
-          </ButtonText>
-        </Button>
-        <View testID="encryptedPeer" style={[a.flex_row, a.gap_sm]}>
-          {others?.map(did => (
-            <Name key={did} peer={did} />
-          ))}
-        </View>
-      </View>
       {error && <Text style={[{color: t.palette.negative_500}]}>{error}</Text>}
       {!opened && !error && <Loader size="lg" />}
       <ScrollView
         ref={scroll}
         style={[{maxHeight: 480}]}
-        contentContainerStyle={[a.gap_sm]}
         onContentSizeChange={() => scroll.current?.scrollToEnd()}>
-        {messages.map(m => (
-          <View
+        {messages.map((m, i) => (
+          <MessageRow
             key={m.key}
-            testID="encryptedMessage"
-            style={[
-              a.px_md,
-              a.py_sm,
-              a.rounded_md,
-              m.mine ? a.self_end : a.self_start,
-              m.mine
-                ? {backgroundColor: t.palette.primary_500}
-                : t.atoms.bg_contrast_50,
-              {maxWidth: '80%'},
-            ]}>
-            <Text emoji style={[a.text_md, m.mine && {color: t.palette.white}]}>
-              {m.body ?? l`Unable to decrypt this message`}
-            </Text>
-          </View>
+            message={m}
+            prev={messages[i - 1]}
+            next={messages[i + 1]}
+            isGroup={isGroup}
+            profiles={profiles}
+          />
         ))}
       </ScrollView>
       {typing.length > 0 && (
         <View
           testID="encryptedTyping"
           style={[a.flex_row, a.gap_xs, a.align_center]}>
-          {typing.map(did => (
-            <Name key={did} peer={did} />
-          ))}
+          <Text emoji style={[a.font_semi_bold, t.atoms.text_contrast_medium]}>
+            {typing.map(p => peerName(p, profiles)).join(', ')}
+          </Text>
           <Text style={[t.atoms.text_contrast_medium]}>
             <Trans comment="Follows the name of whoever is typing">
               is typing…

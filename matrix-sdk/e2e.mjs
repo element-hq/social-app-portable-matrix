@@ -105,7 +105,7 @@ try {
   await alice.getByTestId('encryptedHandleInput').fill(b.handle)
   await alice.getByTestId('encryptedStartBtn').click()
   await alice.getByTestId('encryptedMessageInput').waitFor({timeout: 60_000})
-  await alice.getByTestId('encryptedPeer').getByText(b.handle).waitFor()
+  await alice.getByTestId('encryptedPeer').getByText(b.handle).first().waitFor()
   await say(alice, 'hi bob, this is secret')
   // Her own message shows without leaving the conversation.
   await sees(alice, 'hi bob, this is secret')
@@ -114,7 +114,7 @@ try {
   const invite = bob.getByTestId('encryptedRoom').filter({hasText: a.handle})
   await invite.click({timeout: 60_000})
   await sees(bob, 'hi bob, this is secret')
-  await bob.getByTestId('encryptedPeer').getByText(a.handle).waitFor()
+  await bob.getByTestId('encryptedPeer').getByText(a.handle).first().waitFor()
   // Alice sees bob typing, by name, until he sends.
   await bob.getByTestId('encryptedMessageInput').fill('hi alice')
   await alice.getByTestId('encryptedTyping').getByText(b.handle).waitFor()
@@ -137,7 +137,10 @@ try {
   await sees(bob, 'still here')
   // Alice's second device: the same identity, given by the recovery key,
   // so it is in her chat with bob without anyone inviting it.
-  await alice.getByRole('button', {name: 'Back to chats'}).click()
+  await alice
+    .getByTestId('encryptedScreen')
+    .getByRole('button', {name: 'Go back'})
+    .click()
   const key = await alice.getByTestId('encryptedRecoveryKey').innerText()
   assert(key.length > 20, `a recovery key: ${key}`)
   const phone = await signIn('phone', a.handle, 'encryptedRecoveryInput')
@@ -145,7 +148,7 @@ try {
   await phone.getByTestId('encryptedRecoveryInput').fill(key)
   await phone.getByTestId('encryptedUnlockBtn').click()
   await phone.getByTestId('encryptedRoom').first().click({timeout: 90_000})
-  await phone.getByTestId('encryptedPeer').getByText(b.handle).waitFor()
+  await phone.getByTestId('encryptedPeer').getByText(b.handle).first().waitFor()
   await say(bob, 'to both of you')
   await sees(phone, 'to both of you')
   await say(phone, 'from my phone')
