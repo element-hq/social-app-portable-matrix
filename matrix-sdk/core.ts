@@ -294,7 +294,9 @@ async function begin(options: Options): Promise<Chat> {
           invited,
           // An invite carries the inviter, not the member list.
           others: invited
-            ? [room.inviter()?.userId].flatMap(u => (u ? [didOf(u)] : []))
+            ? [(await room.inviter())?.userId].flatMap(u =>
+                u ? [didOf(u)] : [],
+              )
             : await others(room.id()).catch(() => []),
         })
       }

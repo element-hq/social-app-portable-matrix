@@ -106,7 +106,9 @@ try {
   // Her own message shows without leaving the conversation.
   await sees(alice, 'hi bob, this is secret')
 
-  await bob.getByTestId('encryptedRoom').first().click({timeout: 60_000})
+  // The invite says who it is from.
+  const invite = bob.getByTestId('encryptedRoom').filter({hasText: a.handle})
+  await invite.click({timeout: 60_000})
   await sees(bob, 'hi bob, this is secret')
   await bob.getByTestId('encryptedPeer').getByText(a.handle).waitFor()
   await say(bob, 'hi alice, so is this')
