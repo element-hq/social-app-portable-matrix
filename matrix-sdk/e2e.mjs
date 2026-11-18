@@ -6,7 +6,7 @@
  * Needs the mock network (`pnpm e2e:mock-server`, then
  * `curl -X POST 'localhost:1986/?users&follows&posts'`), the built core
  * (`matrix-sdk/build.sh`) and the web app in e2e mode on :8081 with
- * EXPO_PUBLIC_PLC_URL=http://localhost:3001. Playwright is borrowed:
+ * EXPO_PUBLIC_PLC_URL=http://localhost:3001 and EXPO_PUBLIC_BLUESKY_PROXY_DID=did:plc:bw7ad3erl7btq6qwf66yqiov. Playwright is borrowed:
  *
  *   PLAYWRIGHT=../aurora-testing-portable/node_modules/playwright node matrix-sdk/e2e.mjs
  */
