@@ -82,6 +82,14 @@ try {
   await say(bob, 'hi alice, so is this')
   await sees(bob, 'hi alice, so is this')
   await sees(alice, 'hi alice, so is this')
+
+  // Both reload: the same devices come back from their stores and carry on.
+  await Promise.all([alice.reload(), bob.reload()])
+  await alice.getByTestId('encryptedRoom').first().click({timeout: 90_000})
+  await bob.getByTestId('encryptedRoom').first().click({timeout: 90_000})
+  await sees(alice, 'hi alice, so is this')
+  await say(alice, 'still here')
+  await sees(bob, 'still here')
   if (SHOTS) {
     await alice.screenshot({path: path.join(SHOTS, 'alice.png')})
     await bob.screenshot({path: path.join(SHOTS, 'bob.png')})
