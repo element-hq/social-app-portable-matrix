@@ -24,7 +24,7 @@ import {
   TimelineItemContent,
   type TimelineItemInterface,
   uniffiInitAsync,
-} from '../../aurora-portable/src/index.web'
+} from '../../aurora-tachyon/src/index.web'
 import {
   type Chat,
   type Message,
@@ -51,7 +51,7 @@ const didOf = (userId: string) =>
     : userId
 
 function deviceIdFor(did: string): string {
-  const key = `pm-atproto-device:${did}`
+  const key = `tachyon-atproto-device:${did}`
   let id = localStorage.getItem(key)
   if (!id) {
     const bytes = crypto.getRandomValues(new Uint8Array(10))
@@ -120,7 +120,12 @@ export function start(options: Options): Promise<Chat> {
       () => {},
     )
   } else {
-    chat = begin(options)
+    // The SDK's errors carry what went wrong in a field, not their message.
+    chat = begin(options).catch((e: unknown) => {
+      const msg = (e as {inner?: {msg?: string}})?.inner?.msg
+      console.error('matrix core failed to start', msg ?? e)
+      throw msg ? new Error(msg) : e
+    })
     running.set(options.did, chat)
     chat.catch(() => running.delete(options.did))
   }
@@ -179,7 +184,7 @@ async function begin(options: Options): Promise<Chat> {
   // sit in the same origin's storage as the store anyway. Key it from the
   // OS keychain on native.
   const client: ClientInterface = await new ClientBuilder()
-    .indexeddbStore(new IndexedDbStoreBuilder(`pm-atproto-${did}`))
+    .indexeddbStore(new IndexedDbStoreBuilder(`tachyon-atproto-${did}`))
     // photonEnable sets cross-signing up once the transport can publish it.
     .autoEnableCrossSigning(false)
     .homeserverUrl(NO_HOMESERVER)
@@ -190,10 +195,10 @@ async function begin(options: Options): Promise<Chat> {
     userId: me,
     deviceId: deviceIdFor(did),
     homeserverUrl: NO_HOMESERVER,
-    oidcData: undefined,
-    slidingSyncVersion: SlidingSyncVersion.Native,
+    oauthData: undefined,
+    slidingSyncVersion: SlidingSyncVersion.Stable,
   })
-  await client.atprotoConnect(
+  await client.photonConnectAtproto(
     pds,
     plc,
     did,
@@ -219,7 +224,7 @@ async function begin(options: Options): Promise<Chat> {
    * ponytail: the key is kept in localStorage so it can be shown again; it
    * guards nothing the unencrypted store beside it does not already hold.
    */
-  const KEY = `pm-atproto-recovery:${did}`
+  const KEY = `tachyon-atproto-recovery:${did}`
   let locked = await client.photonNeedsRecovery()
   /** Set the identity up (a new one, unless this device has one) and go. */
   async function enable() {
@@ -435,7 +440,7 @@ async function begin(options: Options): Promise<Chat> {
     recoveryKey: () => localStorage.getItem(KEY) ?? undefined,
 
     setToken(accessJwt) {
-      client.atprotoSetToken(accessJwt)
+      client.photonSetAtprotoToken(accessJwt)
     },
   }
   return chat
