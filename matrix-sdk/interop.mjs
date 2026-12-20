@@ -43,7 +43,9 @@ assert(created.did, `created ${handle}: ${JSON.stringify(created)}`)
 console.log(`account ${handle} ${created.did}`)
 
 const browser = await chromium.launch({headless: !process.env.HEADED})
-const context = await browser.newContext({viewport: {width: 1300, height: 900}})
+const context = await browser.newContext({
+  viewport: process.env.HEADED ? null : {width: 1300, height: 900},
+})
 await context.addInitScript(() =>
   localStorage.setItem('welcomeModalShown', 'true'),
 )
