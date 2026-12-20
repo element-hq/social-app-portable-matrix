@@ -38,7 +38,34 @@ export function usePeerProfiles(peers: string[]): Profiles {
  */
 export function peerName(peer: string, profiles: Profiles) {
   const profile = profiles.get(peer)
-  return profile ? createSanitizedDisplayName(profile, true) : peer
+  return profile
+    ? createSanitizedDisplayName(profile, true)
+    : (fediverseHandle(peer) ?? peer)
+}
+
+/**
+ * The server name of every fediverse user's Matrix ID (the SDK's
+ * `activitypub::DOMAIN`): `user@instance` is `@user.instance:` this, as
+ * Bridgy Fed makes such a user `user.instance.ap.brid.gy`.
+ */
+const FEDIVERSE = ':activitypub.invalid'
+
+/**
+ * `@user@instance` for the Matrix ID of a fediverse user, reached through
+ * the bridge. The first dot ends the user's name.
+ */
+export function fediverseHandle(peer: string) {
+  if (!peer.startsWith('@') || !peer.endsWith(FEDIVERSE)) return undefined
+  const [name, ...instance] = peer.slice(1, -FEDIVERSE.length).split('.')
+  return `@${name}@${instance.join('.').replace('/', ':')}`
+}
+
+/**
+ * The Matrix ID of the fediverse user `user@instance`.
+ */
+export function fediverseUser(handle: string) {
+  const [name, instance] = handle.toLowerCase().split('@')
+  return `@${name}.${instance.replace(':', '/')}${FEDIVERSE}`
 }
 
 /**

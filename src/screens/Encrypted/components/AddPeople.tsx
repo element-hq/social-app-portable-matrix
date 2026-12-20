@@ -12,10 +12,13 @@ import {PlusLarge_Stroke2_Corner0_Rounded as PlusIcon} from '#/components/icons/
 import {Text} from '#/components/Typography'
 import {com} from '#/lexicons'
 import {type Chat} from '../sdk'
+import {fediverseUser} from './Peers'
 
 /**
  * Turn what someone typed into who they mean: a handle into its DID, a DID
- * or a Matrix ID (`@user:server`, someone on another network) as it is.
+ * or a Matrix ID (`@user:server`, someone on another network) as it is, and
+ * a fediverse handle (`@user@instance`) into the Matrix ID the bridge knows
+ * it by.
  */
 export function useResolvePeer() {
   const client = usePdsClient()
@@ -23,6 +26,7 @@ export function useResolvePeer() {
     const trimmed = entered.trim()
     if (trimmed.startsWith('@') && trimmed.includes(':')) return trimmed
     const name = trimmed.replace(/^@/, '')
+    if (name.includes('@')) return fediverseUser(name)
     if (name.startsWith('did:')) return name
     const resolved = await client.call(com.atproto.identity.resolveHandle, {
       handle: name as HandleString,
