@@ -27,20 +27,24 @@ const PEERS = (process.env.PEERS ?? '').split(',').filter(Boolean)
 assert(PEERS.length, 'PEERS: the Matrix ids to share a room with')
 const WAIT = 600_000
 
-const handle = `alice${Math.random().toString(36).slice(2, 8)}.test`
-const created = await (
-  await fetch(`${PDS}/xrpc/com.atproto.server.createAccount`, {
-    method: 'POST',
-    headers: {'content-type': 'application/json'},
-    body: JSON.stringify({
-      handle,
-      email: `${handle}@test.com`,
-      password: 'hunter2',
-    }),
-  })
-).json()
-assert(created.did, `created ${handle}: ${JSON.stringify(created)}`)
-console.log(`account ${handle} ${created.did}`)
+// HANDLE: an account the PDS already has (password hunter2), in place of a new one.
+const handle =
+  process.env.HANDLE ?? `alice${Math.random().toString(36).slice(2, 8)}.test`
+if (!process.env.HANDLE) {
+  const created = await (
+    await fetch(`${PDS}/xrpc/com.atproto.server.createAccount`, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify({
+        handle,
+        email: `${handle}@test.com`,
+        password: 'hunter2',
+      }),
+    })
+  ).json()
+  assert(created.did, `created ${handle}: ${JSON.stringify(created)}`)
+}
+console.log(`account ${handle}`)
 
 const browser = await chromium.launch({headless: !process.env.HEADED})
 const context = await browser.newContext({
