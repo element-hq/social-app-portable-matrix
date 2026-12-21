@@ -107,15 +107,19 @@ try {
   await sees('hello from bluesky')
   console.log('said hello')
   await shot('interop')
-  if (process.env.KEEP) {
-    for await (const line of readline.createInterface({input: process.stdin})) {
-      if (line === 'shot') await shot('interop')
-      else if (line.trim()) await say(line)
-    }
-  }
 } catch (e) {
   await shot('interop-failed')
-  throw e
-} finally {
-  await browser.close()
+  // A window someone is watching stays open whatever went wrong.
+  if (!process.env.KEEP) {
+    await browser.close()
+    throw e
+  }
+  console.log(`failed: ${e.message}`)
 }
+if (process.env.KEEP) {
+  for await (const line of readline.createInterface({input: process.stdin})) {
+    if (line === 'shot') await shot('interop')
+    else if (line.trim()) await say(line).catch(e => console.log(e.message))
+  }
+}
+await browser.close()
